@@ -573,6 +573,7 @@ class RenderSplatStep(Step):
             scene=scene, cull_mesh=cull_mesh, margin=float(params["cull_margin"]),
             cameras=cameras, image_names=image_names, width=width, height=height,
             bg_color=bg_color, render_path=render_path, confidence=confidence, sh_degree=sh_degree,
+            splat_path=splat_path,
         )
 
 
@@ -639,7 +640,7 @@ def _keep_sidecars(maps, image_names: List[str]) -> None:
 
 def _rasterize(
     *, scene, splat_path, cameras, image_names, width, height, bg_color, render_path,
-    confidence=None, sh_degree=None,
+    confidence=None, sh_degree=None, extra_args=(),
 ) -> Tuple[List[np.ndarray], List[np.ndarray]]:
     """Render `cameras` against `scene` via body2colmap's `SplatRenderer`.
 
@@ -673,6 +674,10 @@ def _rasterize(
     `image_names` no longer names the files on disk (body2colmap picks
     those); it survives as the count and the order, and as the names the
     caller knows these frames by.
+
+    `extra_args` are flags for the binary that body2colmap has no parameter
+    for (`--occlude-mesh`); passing any needs a body2colmap whose
+    `SplatRenderer` takes them, which `_occlusion_in_binary` checks.
     """
     from body2colmap.splat_renderer import SplatRenderer
 
@@ -692,6 +697,7 @@ def _rasterize(
         on_output=logger_relay,
         on_fault=lambda fault: _save_render_crashlog(fault, image_names),
         sh_degree=sh_degree,
+        **({"extra_args": [str(a) for a in extra_args]} if extra_args else {}),
     )
     try:
         logger.info("$ %s", render_path)
@@ -714,19 +720,90 @@ def _rasterize(
         renderer.close()
 
 
+#: binary path -> whether it (and the installed body2colmap) can do the
+#: body's occlusion inside one render call. Asked once per binary.
+_OCCLUSION_IN_BINARY: Dict[str, bool] = {}
+
+
+def _occlusion_in_binary(render_path: str) -> bool:
+    """Whether the per-view occlusion can run inside the rasteriser:
+    b2ctrain's `render --occlude-mesh` (its help names the flag) and a
+    body2colmap `SplatRenderer` that passes extra flags through. Either
+    missing — an older pin of one of the two — and the caller culls in
+    numpy and renders view by view, as it did before the flag existed."""
+    import inspect
+    import subprocess
+
+    from body2colmap.splat_renderer import SplatRenderer, resolve_binary
+
+    key = str(render_path)
+    if key not in _OCCLUSION_IN_BINARY:
+        ok = "extra_args" in inspect.signature(SplatRenderer.__init__).parameters
+        if ok:
+            try:
+                out = subprocess.run([resolve_binary(render_path), "--help"], capture_output=True,
+                                     text=True, timeout=30)
+                ok = "--occlude-mesh" in (out.stdout + out.stderr)
+            except Exception:  # no binary, or one that will not start: the render itself reports it
+                ok = False
+        _OCCLUSION_IN_BINARY[key] = ok
+    return _OCCLUSION_IN_BINARY[key]
+
+
+def _write_mesh_ply(path: Path, vertices: np.ndarray, faces: np.ndarray) -> None:
+    """(vertices, faces) as the binary little-endian triangle .ply b2ctrain's `read_mesh` takes."""
+    v = np.ascontiguousarray(vertices, "<f4").reshape(-1, 3)
+    f = np.empty(len(faces), dtype=[("n", "u1"), ("i", "<u4", (3,))])
+    f["n"] = 3
+    f["i"] = np.asarray(faces).reshape(-1, 3)
+    header = (
+        "ply\nformat binary_little_endian 1.0\n"
+        f"element vertex {len(v)}\nproperty float x\nproperty float y\nproperty float z\n"
+        f"element face {len(f)}\nproperty list uchar uint vertex_indices\nend_header\n"
+    )
+    with open(path, "wb") as handle:
+        handle.write(header.encode("ascii"))
+        handle.write(v.tobytes())
+        handle.write(f.tobytes())
+
+
 def _rasterize_culled(
     *, scene, cull_mesh, margin, cameras, image_names, width, height, bg_color, render_path,
-    confidence=None, sh_degree=None,
+    confidence=None, sh_degree=None, splat_path=None,
 ) -> Tuple[List[np.ndarray], List[np.ndarray]]:
-    """`_rasterize`, one view at a time, each from the scene without the
-    Gaussians the body hides from that view (pipeline/mesh_raster.py).
-    Per view because the scene differs per view; the .ply on disk is not
-    used, the culled scene is what gets serialised."""
+    """`_rasterize` of the scene without, per view, the Gaussians the body
+    hides from that view.
+
+    ONE render call when the rasteriser can do the occlusion itself
+    (`--occlude-mesh`, b2ctrain's GPU z-buffer of the same mesh under the
+    same rule as pipeline/mesh_raster.py's `behind_mesh`): the scene is the
+    same for every view then, so the .ply on disk is rendered where it lies.
+    Before that flag this was one process per view, each from its own culled
+    scene — 117 launches a run for about 6 s of rendering between the
+    support views and the coverage render (2026-11-13) — and it still is
+    with a rasteriser or body2colmap that predates the flag."""
+    import tempfile
+
     from ..mesh_raster import cull_behind_mesh
 
     if not isinstance(cull_mesh, (tuple, list)) or len(cull_mesh) != 2:
         raise ValueError("render_splat: cull_mesh must be the (vertices, faces) pair scene.mesh_world holds")
     mesh = (np.asarray(cull_mesh[0], np.float64), np.asarray(cull_mesh[1], np.int64))
+    if len(cameras) and _occlusion_in_binary(render_path):
+        with tempfile.TemporaryDirectory(prefix="b2c_occluder_") as tmp:
+            mesh_path = Path(tmp) / "occluder.ply"
+            _write_mesh_ply(mesh_path, mesh[0], mesh[1])
+            images, masks = _rasterize(
+                scene=scene, splat_path=splat_path, cameras=cameras, image_names=image_names,
+                width=width, height=height, bg_color=bg_color, render_path=render_path,
+                confidence=confidence, sh_degree=sh_degree,
+                extra_args=["--occlude-mesh", str(mesh_path), "--occlude-margin", repr(float(margin))],
+            )
+        logger.info(
+            "render_splat: %d views rendered with the body's occlusion (margin %.0f mm) in one call",
+            len(cameras), margin * 1000.0,
+        )
+        return images, masks
     images: List[np.ndarray] = []
     masks: List[np.ndarray] = []
     kept: List[float] = []
@@ -741,7 +818,7 @@ def _rasterize_culled(
         images.extend(image)
         masks.extend(mask)
     logger.info(
-        "render_splat: %d views rendered with the body's occlusion (margin %.0f mm): "
+        "render_splat: %d views rendered with the body's occlusion (margin %.0f mm), one call per view: "
         "Gaussians kept per view mean %.0f%%, min %.0f%%",
         len(cameras), margin * 1000.0, 100.0 * float(np.mean(kept)), 100.0 * float(np.min(kept)),
     )

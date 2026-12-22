@@ -130,7 +130,9 @@ class TestRenderSplatCull(unittest.TestCase):
             seen.append((len(scene), [float(m[2]) for m in scene.means], splat_path, list(image_names)))
             return ([np.zeros((height, width, 3), np.uint8)] * len(cameras), [np.ones((height, width), np.float32)] * len(cameras))
 
-        with mock.patch.object(splat_module, "_rasterize", fake_rasterize):
+        # Pinned: with a current b2ctrain on PATH the occlusion runs in the binary instead.
+        with mock.patch.object(splat_module, "_rasterize", fake_rasterize), \
+                mock.patch.object(splat_module, "_occlusion_in_binary", lambda render_path: False):
             images, masks = splat_module._rasterize_culled(
                 scene=scene, cull_mesh=world, margin=0.015, cameras=[front, back], image_names=["a.png", "b.png"],
                 width=200, height=200, bg_color=(0, 0, 0), render_path="x")
@@ -142,6 +144,52 @@ class TestRenderSplatCull(unittest.TestCase):
         self.assertEqual([s[2] for s in seen], [None, None])  # the culled scene is what is rendered, not the file
         self.assertEqual([s[3] for s in seen], [["a.png"], ["b.png"]])
 
+    def test_one_call_when_the_rasteriser_does_the_occlusion(self):
+        """A rasteriser with `--occlude-mesh` gets the whole camera list, the
+        scene uncut, the file on disk, and the mesh as a .ply it can read."""
+        from pipeline.steps import splat as splat_module
+
+        vertices, faces = _sphere_mesh()
+        world = (vertices * ps.FLIP, faces)
+        scene = object()
+        seen = []
+
+        def fake_rasterize(*, scene, splat_path, cameras, image_names, width, height, bg_color, render_path,
+                           confidence=None, sh_degree=None, extra_args=()):
+            args = list(extra_args)
+            mesh_file = args[args.index("--occlude-mesh") + 1]
+            with open(mesh_file, "rb") as handle:
+                blob = handle.read()
+            header, body = blob.split(b"end_header\n", 1)
+            seen.append((scene, splat_path, len(cameras), args[args.index("--occlude-margin") + 1], header, body))
+            return ([np.zeros((height, width, 3), np.uint8)] * len(cameras), [np.ones((height, width), np.float32)] * len(cameras))
+
+        with mock.patch.object(splat_module, "_rasterize", fake_rasterize), \
+                mock.patch.object(splat_module, "_occlusion_in_binary", lambda render_path: True):
+            images, masks = splat_module._rasterize_culled(
+                scene=scene, cull_mesh=world, margin=0.02, cameras=[mock.Mock(), mock.Mock(), mock.Mock()],
+                image_names=["a.png", "b.png", "c.png"], width=8, height=8, bg_color=(0, 0, 0), render_path="x",
+                splat_path="/x/face.ply")
+        self.assertEqual((len(images), len(masks)), (3, 3))
+        self.assertEqual(len(seen), 1)
+        got_scene, got_path, n_cams, margin, header, body = seen[0]
+        self.assertIs(got_scene, scene)
+        self.assertEqual((got_path, n_cams, float(margin)), ("/x/face.ply", 3, 0.02))
+        self.assertIn(f"element vertex {len(vertices)}".encode(), header)
+        self.assertIn(f"element face {len(faces)}".encode(), header)
+        self.assertIn(b"property list uchar uint vertex_indices", header)
+        self.assertEqual(len(body), len(vertices) * 12 + len(faces) * 13)
+        np.testing.assert_allclose(np.frombuffer(body[:len(vertices) * 12], "<f4").reshape(-1, 3), world[0], atol=1e-6)
+        first = np.frombuffer(body[len(vertices) * 12:len(vertices) * 12 + 13], np.dtype([("n", "u1"), ("i", "<u4", (3,))]))
+        self.assertEqual(int(first["n"][0]), 3)
+        np.testing.assert_array_equal(first["i"][0], faces[0])
+
+    def test_an_old_rasteriser_is_not_asked_for_the_occlusion(self):
+        from pipeline.steps import splat as splat_module
+
+        splat_module._OCCLUSION_IN_BINARY.pop("/no/such/rasteriser", None)
+        self.assertFalse(splat_module._occlusion_in_binary("/no/such/rasteriser"))
+
     def test_coverage_goes_through_the_cull_when_the_mesh_is_wired(self):
         from pipeline.steps import face_priority, splat as splat_module
 
@@ -152,7 +200,7 @@ class TestRenderSplatCull(unittest.TestCase):
         calls = []
 
         def fake_culled(*, scene, cull_mesh, margin, cameras, image_names, width, height, bg_color, render_path,
-                        confidence=None, sh_degree=None):
+                        confidence=None, sh_degree=None, splat_path=None):
             calls.append((margin, len(cameras), bg_color, render_path))
             return ([np.zeros((height, width, 3), np.uint8)] * len(cameras), [np.ones((height, width), np.float32)] * len(cameras))
 

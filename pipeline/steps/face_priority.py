@@ -288,7 +288,7 @@ def _render_coverage(splat_path: str, cameras, *, width: int, height: int,
         _images, masks = _rasterize_culled(
             scene=scene, cull_mesh=mesh_world, margin=cull_margin, cameras=cameras,
             image_names=image_names, width=width, height=height, bg_color=(0.0, 0.0, 0.0),
-            render_path=render_path or _RENDER_BINARY, confidence=None,
+            render_path=render_path or _RENDER_BINARY, confidence=None, splat_path=str(splat_path),
         )
     return [np.asarray(m, dtype=np.float32) for m in masks]
 
