@@ -2489,6 +2489,18 @@ class TestTheOrbitExtension(unittest.TestCase):
         self.assertEqual(train.params["export_name"], "extension_splat.ply")
         self.assertEqual(train.outputs, {"splat_path": "scene.extended.splat_path"})
 
+    def test_defringe_is_a_setting_off_by_default_on_every_deliverable_training(self):
+        """`defringe_px` (default 0) reaches the three trainings that fit the
+        deliverable to the final frames, and no other: the earlier splats are
+        guides for the next denoise, and the re-upscale trains on renders."""
+        spec = self._spec()
+        self.assertEqual(spec.globals["defringe_px"], 0)
+        wired = {step.id for step in spec.steps
+                 if step.step == "brush" and "defringe_px" in (step.params or {})}
+        self.assertEqual(wired, {"train_final_splat", "fd_retrain_b_train", "fd_retrain_c_train"})
+        for step_id in wired:
+            self.assertEqual(self._step(spec, step_id).params["defringe_px"], "${globals.defringe_px}")
+
     def test_the_final_normals_are_a_setting_off_by_default(self):
         """final_normal_maps runs only with `final_normals` (default off); the
         final training takes its maps optionally, so off it trains without

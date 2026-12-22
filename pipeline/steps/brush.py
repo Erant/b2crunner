@@ -238,7 +238,7 @@ import cv2
 import numpy as np
 
 from ..align import BACKGROUND as ALIGN_BACKGROUND, align_views
-from ..masks import mask_to_alpha_u8
+from ..masks import defringe, mask_to_alpha_u8
 from ..proc import (
     ProcessFailed,
     crashlog_note,
@@ -966,6 +966,16 @@ class BrushStep(Step):
         # frame means transparent ('nothing is there'). That is what lets
         # supporting views train alongside the rendered ones; the training views
         # this step writes are RGBA either way.
+        # The generated frames carry a light rim on the subject's outline,
+        # brighter than both the subject and the backdrop, where the matte is
+        # still 0.3-0.85: a training that composites by the matte fits it as
+        # the subject's edge colour. `pipeline/masks.py` `defringe` replaces
+        # the colour (never the matte) from this many pixels inside the
+        # contour outward. Training views only: a supporting view is a render
+        # of a splat or a masked copy with its own edge handling.
+        Param("defringe_px", int, 0,
+              "Replace the training frames' colour within this many pixels of the matte's edge "
+              "with the colour just inside it; 0 leaves the frames as they are"),
         Param("alpha_mode", str, "auto",
               "Force how every view's alpha is read (transparent or masked); auto decides per view",
               choices=("auto", "transparent", "masked"), advanced=True),
@@ -1178,6 +1188,9 @@ class BrushStep(Step):
         growth_stop_iter = params["growth_stop_iter"]
         match_alpha_weight = params["match_alpha_weight"]
         alpha_mode = _forced_alpha_mode(params["alpha_mode"])
+        defringe_px = int(params["defringe_px"] or 0)
+        if defringe_px < 0:
+            raise ValueError(f"brush: defringe_px must be >= 0, got {defringe_px}")
         # Resolved here rather than at the argv, so a mistyped setting is a
         # refusal before several hundred MB of frames are written out.
         normalize_masked_loss = _normalize_masked_loss(
@@ -1328,7 +1341,9 @@ class BrushStep(Step):
                         rgba = np.dstack([img, alpha_channel[i]])
                     else:
                         raise ValueError(f"Unexpected image channels: {img.shape[-1]} (expected 3 or 4)")
-                    frames.append(rgba)
+                    # The colour only; the matte above is what the trainer
+                    # composites by and stays as it was. See `defringe_px`.
+                    frames.append(defringe(rgba, alpha_channel[i], defringe_px))
                 return frames
 
             def write_frames(frames: Sequence[np.ndarray]) -> None:

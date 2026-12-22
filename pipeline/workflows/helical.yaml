@@ -630,6 +630,15 @@ settings:
     advanced: true
     help: Store a body-part label per splat in the exported .ply.
 
+  - name: defringe_px
+    label: Edge defringe (px)
+    type: int
+    default: 0
+    minimum: 0
+    maximum: 16
+    advanced: true
+    help: Replace the final training frames' colour this close to the silhouette with the colour just inside it; removes a light outline on the subject's edge (5 at 1080p; 0 = off).
+
   - name: final_normals
     label: Normal maps for the final training
     type: bool
@@ -4455,6 +4464,9 @@ steps:
       support_masks: scene.photo_support_final.masks?
       support_cameras: scene.photo_support_final.cameras?
     params:
+      # The frames' light outline rim (pipeline/masks.py `defringe`,
+      # docs/design-notes.md#edge-rim-defringe_px). Off by default.
+      defringe_px: ${globals.defringe_px}
       defer_labels: ${globals.reupscale}
       # See train_splat's note. Same count; a run tuning the deliverable
       # splat alone changes it here.
@@ -5064,6 +5076,11 @@ steps:
       labels: scene.face_detail.retrain_b.labels?
       init_splat: scene.face_detail.base_splat
     params:
+      # The frames' light outline rim (pipeline/masks.py `defringe`,
+      # docs/design-notes.md#edge-rim-defringe_px). The deliverable's
+      # frames again, so the same setting: without it this retraining puts
+      # the rim back.
+      defringe_px: ${globals.defringe_px}
       total_steps: 6000
       growth_stop_iter: 0
       random_background: true
@@ -5314,6 +5331,11 @@ steps:
       labels: scene.face_detail.retrain_c.labels?
       init_splat: scene.face_detail.base_splat
     params:
+      # The frames' light outline rim (pipeline/masks.py `defringe`,
+      # docs/design-notes.md#edge-rim-defringe_px). The deliverable's
+      # frames again, so the same setting: without it this retraining puts
+      # the rim back.
+      defringe_px: ${globals.defringe_px}
       total_steps: 6000
       growth_stop_iter: 0
       random_background: true
