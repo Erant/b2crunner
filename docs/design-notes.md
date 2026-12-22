@@ -185,10 +185,14 @@ body. The final training's hollow loss then forbids weight behind a body
 that is actually where the splat is. That lets its margin drop from 5 cm to
 3 cm at the same PSNR, with a quarter of the weight behind the body. The
 refit skeleton is also what rigging hangs from. It costs a probe render and
-the fitting. That was ~90 s, nearly all of it a brute-force nearest-neighbour
-search repeated 750 times; since 2026-12-21 `NearestCache` keeps candidate lists
-and proves them (same answers as a double-precision full search, ~10x less
-search time on one run's surface; the whole step not yet re-timed). See [below](#body-refit-to-the-intermediate-splat).
+the fitting. `NearestSearch` compares only the patches of the surface and the
+vertices that could be nearest to each other: on tight_14's surface (2026-12-22,
+4070 Ti) the fit takes 25 s against 77 s with brute force, the fitted body
+differs by at most 0.02 mm, and every answer checked against a double-precision
+full search was the nearest to within 2e-5 mm. A search that cached candidate
+lists between iterations (0b487ce) was slower than brute force, 137 s in the same
+test: the optimiser moves the body up to 7 cm in one step, and the lists were
+rebuilt 126 times. See [below](#body-refit-to-the-intermediate-splat).
 
 **body_rig_intermediate** — deforms the intermediate splat per training
 view with the initial body's skeleton, as `body_rig` does for the final
