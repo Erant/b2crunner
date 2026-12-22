@@ -47,9 +47,8 @@ ARG BASE_IMAGE=erantimus/b2crunner:base-20261011@sha256:8f27df40bab8021d05b0a293
 # cull (the cage commit rebased onto it); additive for everything else.
 # cebf39d (2026-10-30): lod-merge / lod-distill, the splat's LOD levels (steps/splat_lods.py and
 # b2crig's levels stage, which needs lod-merge --cage-min-conf); seg labels through every export.
-# ff58561 (2026-12-22, branch render-occlude-mesh): render --occlude-mesh (steps/splat.py's one-call
-# occlusion) and train --sh-drop (steps/brush.py's sh_drop). Not on main yet: when it is, put
-# B2CTRAIN_BRANCH below back to main.
+# ff58561 (2026-12-22): render --occlude-mesh (steps/splat.py's one-call
+# occlusion) and train --sh-drop (steps/brush.py's sh_drop).
 ARG B2CTRAIN_REF=ff58561c45b39fd21940a4719bbb270557cb16a2
 
 # =============================================================================
@@ -94,7 +93,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ARG B2CTRAIN_REPO=https://github.com/Erant/b2ctrain.git
-ARG B2CTRAIN_BRANCH=render-occlude-mesh
+ARG B2CTRAIN_BRANCH=main
 ARG B2CTRAIN_REF
 RUN git clone --depth 1 --branch ${B2CTRAIN_BRANCH} ${B2CTRAIN_REPO} /src/b2ctrain \
     && cd /src/b2ctrain \
@@ -209,7 +208,7 @@ FROM ${BASE_IMAGE} AS runtime
 # every one in the wrong place with no error. The `_camera_table` assert
 # below is what fails the build instead.
 #
-# 2c8e14e ("SplatRenderer: extra_args", 2026-12-22, branch splat-renderer-extra-args, not on main yet)
+# 2c8e14e ("SplatRenderer: extra_args", 2026-12-22)
 # passes flags the class has no parameter for. steps/splat.py renders the
 # body's occlusion in one call through it (b2ctrain's --occlude-mesh); an
 # older commit is not an error, only one process per view again, silently.
