@@ -185,7 +185,10 @@ body. The final training's hollow loss then forbids weight behind a body
 that is actually where the splat is. That lets its margin drop from 5 cm to
 3 cm at the same PSNR, with a quarter of the weight behind the body. The
 refit skeleton is also what rigging hangs from. It costs a probe render and
-~90 s of fitting. See [below](#body-refit-to-the-intermediate-splat).
+the fitting. That was ~90 s, nearly all of it a brute-force nearest-neighbour
+search repeated 750 times; since 2026-12-21 `NearestCache` keeps candidate lists
+and proves them (same answers as a double-precision full search, ~10x less
+search time on one run's surface; the whole step not yet re-timed). See [below](#body-refit-to-the-intermediate-splat).
 
 **body_rig_intermediate** — deforms the intermediate splat per training
 view with the initial body's skeleton, as `body_rig` does for the final

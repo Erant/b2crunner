@@ -233,6 +233,103 @@ def write_points_ply(path: Path, points: np.ndarray, normals: np.ndarray) -> Non
 
 # -- splat_surface -------------------------------------------------------------
 
+def _exact_cdist(a, b):
+    """Pairwise distances in double precision, returned as float32.
+
+    In float32 cdist's matrix-multiply form is off by up to ~1.4 mm at a
+    body's coordinates (cancellation): enough to pick the wrong neighbour
+    (0.4 % of the points of a real surface), and to break `NearestCache`'s
+    bound. Its exact float32 mode is right but ~20x slower than this."""
+    import torch
+
+    return torch.cdist(a.double(), b.double()).float()
+
+
+class NearestCache:
+    """Exact nearest neighbours between a fixed point cloud and slowly moving vertices.
+
+    The fit asks 750 times for every subset point's nearest vertex and every
+    vertex's nearest subset point; brute force is 100k x 13k distances each
+    time, and nearly all of the step's run time. Between two iterations the
+    body moves by millimetres, so the `k` nearest candidates of a full search
+    are kept, with the distance of the k-th. Nothing outside the list was
+    nearer than that then, so nothing outside it can be nearer now than that
+    minus how far the vertices have moved since: a best candidate under that
+    bound is THE nearest. Whatever the bound does not prove is searched by
+    brute force, and the lists are rebuilt once that is more than `stale` of
+    the points or vertices. Same answer as the full search (ties aside).
+    """
+
+    def __init__(self, points, k: int = 16, k_points: int = 48, chunk: int = 4096,
+                 stale: float = 0.05) -> None:
+        self.points, self.k, self.k_points = points, k, k_points
+        self.chunk, self.stale = chunk, stale
+        self.ref = None
+        self.rebuilds = 0
+
+    def _rebuild(self, v) -> None:
+        import torch
+
+        p = self.points
+        k, kp = min(self.k, len(v)), min(self.k_points, len(p))
+        near_v, far_v, near_p, far_p = [], [], [], []
+        for start in range(0, len(p), self.chunk):
+            d, i = _exact_cdist(p[start:start + self.chunk], v).topk(k, dim=1, largest=False)
+            near_v.append(i)
+            far_v.append(d[:, -1])
+        for start in range(0, len(v), 1024):
+            d, i = _exact_cdist(v[start:start + 1024], p).topk(kp, dim=1, largest=False)
+            near_p.append(i)
+            far_p.append(d[:, -1])
+        self.near_v, self.near_p = torch.cat(near_v), torch.cat(near_p)
+        # A list that holds everything there is proves every answer.
+        inf = float("inf")
+        self.far_v = torch.cat(far_v) if k < len(v) else torch.full((len(p),), inf, device=p.device)
+        self.far_p = torch.cat(far_p) if kp < len(p) else torch.full((len(v),), inf, device=p.device)
+        self.ref = v.clone()
+        self.rebuilds += 1
+
+    def _try(self, subset, v):
+        import torch
+
+        p = self.points[subset]
+        step = (v - self.ref).norm(dim=1)
+        slack = 1e-6
+        cand = self.near_v[subset]
+        d, j = (v[cand] - p[:, None]).norm(dim=2).min(1)
+        nn = cand.gather(1, j[:, None])[:, 0]
+        bad_p = torch.nonzero(d > self.far_v[subset] - step.max() - slack)[:, 0]
+        # Vertices: the candidates are points of the whole cloud; only those of the subset count.
+        where = torch.full((len(self.points),), -1, dtype=torch.long, device=p.device)
+        where[subset] = torch.arange(len(subset), device=p.device)
+        slot = where[self.near_p]
+        dv = (self.points[self.near_p] - v[:, None]).norm(dim=2)
+        dv = torch.where(slot >= 0, dv, torch.full_like(dv, float("inf")))
+        dmin, j = dv.min(1)
+        arg = slot.gather(1, j[:, None])[:, 0].clamp(min=0)
+        bad_v = torch.nonzero(~(dmin <= self.far_p - step - slack))[:, 0]
+        return p, nn, dmin, arg, bad_p, bad_v
+
+    def query(self, subset, v):
+        """(nearest vertex per subset point, distance and subset position of
+        the nearest subset point per vertex)."""
+        import torch
+
+        if self.ref is None or self.ref.shape != v.shape:
+            self._rebuild(v)
+        p, nn, dmin, arg, bad_p, bad_v = self._try(subset, v)
+        if len(bad_p) > self.stale * len(p) or len(bad_v) > self.stale * len(v):
+            self._rebuild(v)
+            p, nn, dmin, arg, bad_p, bad_v = self._try(subset, v)
+        for start in range(0, len(bad_p), self.chunk):
+            i = bad_p[start:start + self.chunk]
+            nn[i] = _exact_cdist(p[i], v).argmin(1)
+        for start in range(0, len(bad_v), 256):
+            i = bad_v[start:start + 256]
+            dmin[i], arg[i] = _exact_cdist(v[i], p).min(1)
+        return nn, dmin, arg
+
+
 def _sha256(path: str) -> str:
     import hashlib
 
@@ -608,6 +705,8 @@ class RefitBodyToSplatStep(Step):
         lam = {"db": params["pose_regularisation"], "dh": params["hand_regularisation"],
                "dso": params["scale_regularisation"], "dsh": params["shape_regularisation"]}
 
+        cache = NearestCache(points)
+
         def signed_cm(p, verts_world, vn, nn):
             return ((p - verts_world[nn]) * (outward * vn[nn])).sum(1) * 100.0
 
@@ -618,7 +717,7 @@ class RefitBodyToSplatStep(Step):
             v_fit = verts_world[fit_idx]
             p = points[subset]
             with torch.no_grad():
-                nn, dmin, arg = nearest(p, v_fit.detach())
+                nn, dmin, arg = cache.query(subset, v_fit.detach())
             s = signed_cm(p, v_fit, vn[fit_idx], nn)
             inside = torch.relu(-s)
             outside = torch.relu(s - allowance_cm)
