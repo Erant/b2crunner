@@ -47,7 +47,10 @@ ARG BASE_IMAGE=erantimus/b2crunner:base-20261011@sha256:8f27df40bab8021d05b0a293
 # cull (the cage commit rebased onto it); additive for everything else.
 # cebf39d (2026-10-30): lod-merge / lod-distill, the splat's LOD levels (steps/splat_lods.py and
 # b2crig's levels stage, which needs lod-merge --cage-min-conf); seg labels through every export.
-ARG B2CTRAIN_REF=cebf39d03eb5638e2c158c5f6168bf912bd9aba4
+# ff58561 (2026-12-22, branch render-occlude-mesh): render --occlude-mesh (steps/splat.py's one-call
+# occlusion) and train --sh-drop (steps/brush.py's sh_drop). Not on main yet: when it is, put
+# B2CTRAIN_BRANCH below back to main.
+ARG B2CTRAIN_REF=ff58561c45b39fd21940a4719bbb270557cb16a2
 
 # =============================================================================
 # Stage 1: b2ctrain
@@ -91,7 +94,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ARG B2CTRAIN_REPO=https://github.com/Erant/b2ctrain.git
-ARG B2CTRAIN_BRANCH=main
+ARG B2CTRAIN_BRANCH=render-occlude-mesh
 ARG B2CTRAIN_REF
 RUN git clone --depth 1 --branch ${B2CTRAIN_BRANCH} ${B2CTRAIN_REPO} /src/b2ctrain \
     && cd /src/b2ctrain \
@@ -103,6 +106,9 @@ RUN git clone --depth 1 --branch ${B2CTRAIN_BRANCH} ${B2CTRAIN_REPO} /src/b2ctra
            exit 1; \
        fi
 WORKDIR /src/b2ctrain
+# Optional: `--build-arg CMAKE_BUILD_PARALLEL_LEVEL=2` caps the compile (cmake reads it from the
+# environment) on a machine whose memory something else is using. Unset = every core.
+ARG CMAKE_BUILD_PARALLEL_LEVEL
 RUN cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CUDA_ARCHITECTURES="89-real;120-real;120-virtual" \
     && cmake --build build --target b2ctrain \
