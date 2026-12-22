@@ -209,11 +209,16 @@ FROM ${BASE_IMAGE} AS runtime
 # every one in the wrong place with no error. The `_camera_table` assert
 # below is what fails the build instead.
 #
+# 2c8e14e ("SplatRenderer: extra_args", 2026-12-22, branch splat-renderer-extra-args, not on main yet)
+# passes flags the class has no parameter for. steps/splat.py renders the
+# body's occlusion in one call through it (b2ctrain's --occlude-mesh); an
+# older commit is not an error, only one process per view again, silently.
+#
 # Failing the build is deliberate: an image built against an older commit
 # would install cleanly and then raise on the first render_splat of a real
 # run, an hour into a pod booking. The last five asserts below are what stop it.
 RUN /opt/venv_base/bin/pip install --force-reinstall --no-deps \
-        'body2colmap @ git+https://github.com/Erant/body2colmap.git@d92ebc7966287a397bc4471422eee84f013d723a' \
+        'body2colmap @ git+https://github.com/Erant/body2colmap.git@2c8e14ee41abd69acfabbf92a48f425eac72ad21' \
     && /opt/venv_base/bin/python -c "\
 import inspect; \
 import body2colmap.face as f; \
@@ -227,6 +232,8 @@ assert 'on_fault' in inspect.signature(sr.SplatRenderer.__init__).parameters, \
     'bump the body2colmap pin: steps/splat.py needs on_fault/on_output/ply_path'; \
 assert 'sh_degree' in inspect.signature(sr.SplatRenderer.__init__).parameters, \
     'bump the body2colmap pin: render_splat needs SplatRenderer(sh_degree=...)'; \
+assert 'extra_args' in inspect.signature(sr.SplatRenderer.__init__).parameters, \
+    'bump the body2colmap pin: steps/splat.py renders the occlusion in one call through it'; \
 from body2colmap.exporter import ColmapExporter; \
 assert hasattr(ColmapExporter, '_camera_table'), \
     'bump the body2colmap pin: mixed focal lengths need one CAMERA_ID per lens'; \
