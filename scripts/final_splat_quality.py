@@ -7,7 +7,8 @@ Usage:
 Needs a b2ctrain checkout built locally (`~/Projects/b2ctrain/build/b2ctrain`,
 or $B2CTRAIN) — the same rasteriser the pod uses as `brush-splat-render` —
 and a result dir unpacked from a run archive with `export_debug` and
-`export_ply` on. Renders go under $FSQ_WORK (default: a `.fsq/` beside the
+`export_ply` on (an archive with only `ply/scene.glb` works too, given an
+importable b2cgltf). Renders go under $FSQ_WORK (default: a `.fsq/` beside the
 result dir), every 4th camera, so a run scores in about half a minute.
 
 Two renders, two halves of the question (2026-09-08):
@@ -97,16 +98,23 @@ def colmap_to_cameras(colmap_dir: str, out_json: str, every: int) -> list:
         images.append((t[9], [float(v) for v in t[1:8]], int(t[8])))
     images.sort(key=lambda x: x[0])
     images = images[::every]
-    model, width, height, params = cams[images[0][2]]
-    if model == "PINHOLE":
-        fx, fy, cx, cy = params[:4]
-    elif model == "SIMPLE_PINHOLE":
-        fx = fy = params[0]
-        cx, cy = params[1:3]
-    else:
-        raise SystemExit(f"unsupported camera model {model}")
+    # Intrinsics are PER IMAGE: since the telephoto extension (body2colmap
+    # d92ebc7) cameras.txt carries one lens per view, and rendering them all
+    # through the first one scores the extension views against the wrong frame.
+    _model, width, height, _params = cams[images[0][2]]
     out = {"width": width, "height": height, "cameras": []}
-    for name, p, _cid in images:
+    for name, p, cid in images:
+        model, w, h, params = cams[cid]
+        if (w, h) != (width, height):
+            raise SystemExit(f"{name}: {w}x{h} camera in a {width}x{height} model; "
+                             "the rasteriser takes one image size per call")
+        if model == "PINHOLE":
+            fx, fy, cx, cy = params[:4]
+        elif model == "SIMPLE_PINHOLE":
+            fx = fy = params[0]
+            cx, cy = params[1:3]
+        else:
+            raise SystemExit(f"unsupported camera model {model}")
         qw, qx, qy, qz, tx, ty, tz = p
         r = _quat_to_r(qw, qx, qy, qz)
         pos = -r.T @ np.array([tx, ty, tz])
@@ -182,6 +190,25 @@ def compare(frames_dir: str, renders_dir: str, names: list, prefix: str, other: 
     return {k: round(float(np.mean([r[k] for r in rows])), 2) for k in rows[0]} | {"views": len(rows)}
 
 
+def _final_ply(run: str, work: str) -> str:
+    """The deliverable as a trainer .ply: `ply/scene.ply`, else out of `ply/scene.glb`.
+
+    Archives default to the .glb alone since the glTF deliverable; its current
+    splat is read with b2cgltf (needs it importable) in the rest pose, which is
+    the pose it was trained in.
+    """
+    ply = os.path.join(run, "ply/scene.ply")
+    if os.path.exists(ply):
+        return ply
+    glb = os.path.join(run, "ply/scene.glb")
+    if not os.path.exists(glb):
+        raise SystemExit(f"{run}: neither ply/scene.ply nor ply/scene.glb")
+    from b2cgltf import convert
+    out = os.path.join(work, "scene_from_glb.ply")
+    convert.convert(glb, out, "ply")
+    return out
+
+
 def archive_stats(run: str) -> dict:
     out = {}
     try:
@@ -204,7 +231,7 @@ def score(run: str, work: str) -> dict:
     final_cams = os.path.join(work, "cameras_final.json")
     names = colmap_to_cameras(os.path.join(run, "colmap"), final_cams, EVERY)
     final_dir = os.path.join(work, "final")
-    render(os.path.join(run, "ply/scene.ply"), final_cams, final_dir, ["--background", "0.5,0.5,0.5"])
+    render(_final_ply(run, work), final_cams, final_dir, ["--background", "0.5,0.5,0.5"])
     final = compare(os.path.join(run, "colmap/images"), final_dir, names, "frame", "splat")
     result.update({k if k != "views" else "final_views": v for k, v in final.items()})
     # 2. pass 2's output against a reconstruction of its control
