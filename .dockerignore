@@ -29,6 +29,8 @@ dist/
 .coverage
 htmlcov/
 
+# Local assistant state (permissions, locks)
+.claude/
 .vscode/
 .idea/
 *.swp

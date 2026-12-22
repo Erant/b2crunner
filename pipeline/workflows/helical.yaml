@@ -642,11 +642,11 @@ settings:
   - name: sh_drop
     label: SH dropout
     type: float
-    default: 0.0
+    default: 0.3
     minimum: 0.0
     maximum: 0.9
     advanced: true
-    help: Share of the final training's steps that see only the base colour, so fine detail stops shifting as the view turns; 0.3 cuts that by more than half for a slightly softer splat (0 = off).
+    help: Share of the final training's steps that see only the base colour, so fine detail stops shifting as the view turns; the default 0.3 cuts that by more than half for a slightly softer splat (0 = off).
 
   - name: final_normals
     label: Normal maps for the final training
@@ -3703,8 +3703,8 @@ steps:
       match_alpha_weight: 0.5
       # The new frames are painted from renders at tilts this training never
       # saw, where the view-dependent bands only extrapolate: detail has to
-      # be in the base colour. Not `sh_drop`, which trades the deliverable's
-      # sharpness; here it costs nothing (docs/design-notes.md#sh-dropout-sh_drop).
+      # be in the base colour. Fixed, not the `sh_drop` setting, which trades
+      # the deliverable's sharpness; here it costs nothing (docs/design-notes.md#sh-dropout-sh_drop).
       sh_drop: 0.3
       export_evidence: true
       # Into debug/ beside intermediate_splat.ply, for the same reason: it

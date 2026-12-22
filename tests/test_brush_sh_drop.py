@@ -1,4 +1,4 @@
-"""SH dropout (`--sh-drop`) on the brush step's argv: off by default, on every
+"""SH dropout (`--sh-drop`) on the brush step's argv: off by default in the step, on every
 invocation when set, and dropped with a warning when the trainer has no such
 flag (an image whose b2ctrain predates it must still train)."""
 

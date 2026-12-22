@@ -2502,11 +2502,11 @@ class TestTheOrbitExtension(unittest.TestCase):
             self.assertEqual(self._step(spec, step_id).params["defringe_px"], "${globals.defringe_px}")
 
     def test_sh_dropout_is_a_setting_for_the_deliverable_and_fixed_for_the_guide(self):
-        """`sh_drop` (default 0) reaches every training of the deliverable; the
+        """`sh_drop` (default 0.3) reaches every training of the deliverable; the
         extension's guide splat always trains with it, because its new views
         are renders at tilts it never saw."""
         spec = self._spec()
-        self.assertEqual(spec.globals["sh_drop"], 0.0)
+        self.assertEqual(spec.globals["sh_drop"], 0.3)
         wired = {step.id: step.params["sh_drop"] for step in spec.steps
                  if step.step == "brush" and "sh_drop" in (step.params or {})}
         self.assertEqual(wired, {
