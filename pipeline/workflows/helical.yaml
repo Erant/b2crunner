@@ -639,6 +639,15 @@ settings:
     advanced: true
     help: Replace the final training frames' colour this close to the silhouette with the colour just inside it; removes a light outline on the subject's edge (5 at 1080p; 0 = off).
 
+  - name: sh_drop
+    label: SH dropout
+    type: float
+    default: 0.0
+    minimum: 0.0
+    maximum: 0.9
+    advanced: true
+    help: Share of the final training's steps that see only the base colour, so fine detail stops shifting as the view turns; 0.3 cuts that by more than half for a slightly softer splat (0 = off).
+
   - name: final_normals
     label: Normal maps for the final training
     type: bool
@@ -3692,6 +3701,11 @@ steps:
       align_iters: 0
       hollow_weight: 0.5
       match_alpha_weight: 0.5
+      # The new frames are painted from renders at tilts this training never
+      # saw, where the view-dependent bands only extrapolate: detail has to
+      # be in the base colour. Not `sh_drop`, which trades the deliverable's
+      # sharpness; here it costs nothing (docs/design-notes.md#sh-dropout-sh_drop).
+      sh_drop: 0.3
       export_evidence: true
       # Into debug/ beside intermediate_splat.ply, for the same reason: it
       # is what the extension frames were painted from.
@@ -4467,6 +4481,9 @@ steps:
       # The frames' light outline rim (pipeline/masks.py `defringe`,
       # docs/design-notes.md#edge-rim-defringe_px). Off by default.
       defringe_px: ${globals.defringe_px}
+      # docs/design-notes.md#sh-dropout-sh_drop. On every training of the
+      # deliverable: one without it moves detail back into the bands.
+      sh_drop: ${globals.sh_drop}
       defer_labels: ${globals.reupscale}
       # See train_splat's note. Same count; a run tuning the deliverable
       # splat alone changes it here.
@@ -5081,6 +5098,9 @@ steps:
       # frames again, so the same setting: without it this retraining puts
       # the rim back.
       defringe_px: ${globals.defringe_px}
+      # docs/design-notes.md#sh-dropout-sh_drop. On every training of the
+      # deliverable: one without it moves detail back into the bands.
+      sh_drop: ${globals.sh_drop}
       total_steps: 6000
       growth_stop_iter: 0
       random_background: true
@@ -5336,6 +5356,9 @@ steps:
       # frames again, so the same setting: without it this retraining puts
       # the rim back.
       defringe_px: ${globals.defringe_px}
+      # docs/design-notes.md#sh-dropout-sh_drop. On every training of the
+      # deliverable: one without it moves detail back into the bands.
+      sh_drop: ${globals.sh_drop}
       total_steps: 6000
       growth_stop_iter: 0
       random_background: true

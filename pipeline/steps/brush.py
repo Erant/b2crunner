@@ -1051,6 +1051,16 @@ class BrushStep(Step):
         Param("evidence_prune_wall", float, None,
               "Before export, drop splats whose total rendered mass is below this; empty is off",
               advanced=True),
+        # Random SH dropout (after DropAnSH-GS, arXiv 2602.20933): this share of
+        # the steps renders at SH degree 0, so the base colour has to explain the
+        # frames by itself and the bands above it only add what really depends on
+        # the view. Without it the base colour holds about half of the splat's
+        # fine detail and the rest swims as the view turns
+        # (docs/design-notes.md#sh-dropout-sh_drop).
+        Param("sh_drop", float, 0.0,
+              "Share of training steps that see only the base colour, so detail does not hide in "
+              "view-dependent colour; 0 is off",
+              minimum=0.0, maximum=0.9),
         # Pixel-weights per pass over the training views since the last refine;
         # the alignment refits prune by it too. What it removes is what the
         # capture never sees (behind the front surface, inside the body), which
@@ -1213,6 +1223,14 @@ class BrushStep(Step):
         evidence_normal_weight = params["evidence_normal_weight"]
         evidence_prune_wall = params["evidence_prune_wall"]
         cull_weight = params["cull_weight"]
+        sh_drop = float(params["sh_drop"] or 0.0)
+        if not 0.0 <= sh_drop < 1.0:
+            raise ValueError(f"brush: sh_drop must be in [0, 1), got {sh_drop}")
+        if sh_drop > 0 and "--sh-drop" not in _trainer_help(brush_path):
+            logger.warning(
+                "brush: sh_drop=%g ignored: %s has no --sh-drop (an older b2ctrain); "
+                "the splat trains without it", sh_drop, brush_path)
+            sh_drop = 0.0
         hollow_weight = params["hollow_weight"]
         hollow_margin = params["hollow_margin"]
         hollow_dilate = params["hollow_dilate"]
@@ -1477,6 +1495,10 @@ class BrushStep(Step):
                 # invocation; a polish with no refines never reaches it.
                 if cull_weight > 0:
                     cmd.extend(["--cull-weight", str(cull_weight)])
+                # On every invocation: dropping only in the refits, or only
+                # before them, was measured and does less.
+                if sh_drop > 0:
+                    cmd.extend(["--sh-drop", str(sh_drop)])
                 # The in-trainer alignment loop (b2ctrain): the same
                 # iterations, steps and flow schedule the loop below would
                 # run, carried on the cold run's own argv.

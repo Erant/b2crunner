@@ -2501,6 +2501,21 @@ class TestTheOrbitExtension(unittest.TestCase):
         for step_id in wired:
             self.assertEqual(self._step(spec, step_id).params["defringe_px"], "${globals.defringe_px}")
 
+    def test_sh_dropout_is_a_setting_for_the_deliverable_and_fixed_for_the_guide(self):
+        """`sh_drop` (default 0) reaches every training of the deliverable; the
+        extension's guide splat always trains with it, because its new views
+        are renders at tilts it never saw."""
+        spec = self._spec()
+        self.assertEqual(spec.globals["sh_drop"], 0.0)
+        wired = {step.id: step.params["sh_drop"] for step in spec.steps
+                 if step.step == "brush" and "sh_drop" in (step.params or {})}
+        self.assertEqual(wired, {
+            "extend_train_splat": 0.3,
+            "train_final_splat": "${globals.sh_drop}",
+            "fd_retrain_b_train": "${globals.sh_drop}",
+            "fd_retrain_c_train": "${globals.sh_drop}",
+        })
+
     def test_the_final_normals_are_a_setting_off_by_default(self):
         """final_normal_maps runs only with `final_normals` (default off); the
         final training takes its maps optionally, so off it trains without
