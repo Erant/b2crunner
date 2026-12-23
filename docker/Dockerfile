@@ -266,7 +266,8 @@ print('body2colmap eye_style default:', f.DEFAULT_EYE_STYLE)"
 # venv_base.
 # 5385b22 (2026-10-30): LOD levels (SPEC 4.7, b2cgltf.lod), write_subject(levels=).
 # 12cd0bb (2026-10-30): the multi-level web writer (web.subject_lods, web.subject level=, strip_lods).
-ARG B2CGLTF_REF=12cd0bb614fb3815f93a288fa78b02a23f31afc5
+# 24243d9 (2026-10-30): subject_lods takes splat-transform's level files in any order.
+ARG B2CGLTF_REF=24243d940b53f751f9f00b12c525e1eb23a12bc7
 RUN /opt/venv_base/bin/pip install --no-deps \
         "b2cgltf @ git+https://github.com/Erant/b2cgltf.git@${B2CGLTF_REF}" \
     && /opt/venv_base/bin/python -c "import b2cgltf.b2crunner.subject"
@@ -343,7 +344,9 @@ ADD --keep-git-dir=false https://github.com/Erant/b2cviewer.git#${B2CVIEWER_REF}
 # 48f5534 (2026-10-30): rig_subject always writes the splat's LOD levels (100k / 50k).
 # ff041c4 (2026-11-01): rig_subject stage 0 refits the canonical finger slots to the
 # splat (--no-hands skips it); validated on all 9 palms-* subjects.
-ARG B2CRIG_REF=ff041c489a357f1ca355ae0994cf0af6d2122ab9
+# e5ee1cf (2026-12-23): the face rig (tools/face_rig.py, tools/face_drive.py; its docs/face-rig.md). No step
+# calls it yet; rig_subject is unchanged.
+ARG B2CRIG_REF=e5ee1cfeb587f52193df6fa6b80d2a6ef1e964c6
 ADD --keep-git-dir=false https://github.com/Erant/b2crig.git#${B2CRIG_REF} /opt/b2crig
 
 # NOT /workspace/b2c_runner, which is where this used to live. RunPod's
