@@ -267,7 +267,8 @@ print('body2colmap eye_style default:', f.DEFAULT_EYE_STYLE)"
 # 5385b22 (2026-10-30): LOD levels (SPEC 4.7, b2cgltf.lod), write_subject(levels=).
 # 12cd0bb (2026-10-30): the multi-level web writer (web.subject_lods, web.subject level=, strip_lods).
 # 24243d9 (2026-10-30): subject_lods takes splat-transform's level files in any order.
-ARG B2CGLTF_REF=24243d940b53f751f9f00b12c525e1eb23a12bc7
+# 72a6a9c (2026-12-24): web binding version 2, for a rigged face's larger cage; the face layers in SPEC.
+ARG B2CGLTF_REF=72a6a9cd3ab621b9937f4fcd67ecc47239b4adf5
 RUN /opt/venv_base/bin/pip install --no-deps \
         "b2cgltf @ git+https://github.com/Erant/b2cgltf.git@${B2CGLTF_REF}" \
     && /opt/venv_base/bin/python -c "import b2cgltf.b2crunner.subject"
@@ -330,7 +331,8 @@ RUN b2ctrain --help > /dev/null && brush-splat-render --help > /dev/null
 # BuildKit caches it by the commit. Pinned by commit, as b2cgltf is: the
 # page reads b2cgltf's files, so the two move together.
 # eb6b1d8 (2026-10-30): streamed `<name>.lods/` subjects, Detail auto by maxScreenHeightPx.
-ARG B2CVIEWER_REF=eb6b1d809d7601d1169477cee1090159e7d2710c
+# 09ec476 (2026-12-24): reads b2cgltf's web binding version 2.
+ARG B2CVIEWER_REF=09ec476e75292559eaccd0f85cdfed54f38c7b83
 ADD --keep-git-dir=false https://github.com/Erant/b2cviewer.git#${B2CVIEWER_REF} /opt/b2cviewer
 
 # b2crig (Erant/b2crig): the rig behind the "Rig splat" output
