@@ -7,6 +7,10 @@ face cage layers, the synthetic range-of-motion pose library and a 16-pose conta
 knuckle split of hand splats, a pose containment fine-tune of the split splat against the capture views, the rig
 itself (cage + b2ctrain's binding, b2cgltf SPEC 5) and one clip that tours the library's named poses (SPEC 6).
 
+With `face` (the "Rig face" setting) b2crig also gives the splat a drivable face after that fine-tune: lips that part,
+teeth and a mouth, lids and eyes, all in the same subject file, and the clip starts with the face at work. A face it
+cannot rig (none found on the splat) is a warning, and the body's rig is delivered without it.
+
 Files: `ply/scene.glb` becomes the rigged subject file (its scene 0 still shows the splat as delivered), the clip
 lands beside it as `<clip>.clip.glb`, and the unrigged file moves to `debug/rig/subject_unrigged.glb`, the input to
 re-rig from. A failure puts the unrigged file back before it raises, so the run still delivers it.
@@ -75,6 +79,7 @@ class RigSubjectStep(Step):
         # 12.2 (30.1 dB against the delivered splat); distilled 16.3 (36.6 dB).
         Param("distill", bool, True, "The rig's fine-tune trains on the delivered splat's own renders, not the "
               "frames (b2crig --distill)"),
+        Param("face", bool, False, "Rig the face too: mouth, teeth, blinking, gaze (b2crig --face)"),
         Param("b2crig_dir", str, "", "The b2crig checkout (empty: $B2CRIG_DIR, /opt/b2crig, ~/Projects/b2crig)",
               advanced=True),
         Param("python", str, "", "The interpreter that runs b2crig (empty: $B2CRIG_PYTHON, the checkout's .venv, "
@@ -103,8 +108,16 @@ class RigSubjectStep(Step):
             cmd += ["--views", str(inputs["views_dir"])]
         if params["distill"]:
             cmd += ["--distill"]
+        env = dict(os.environ)
+        if params["face"]:
+            from . import face_landmarks as FL
+            cmd += ["--face"]
+            # Ours, on the volume: b2crig's own copy would land in the container's ~/.cache.
+            env["B2C_FACE_LANDMARKER"] = str(FL._ensure_model(FL.LANDMARKER_MODEL_URL,
+                                                              FL._model_path(FL.LANDMARKER_MODEL_NAME)))
+            env.setdefault("B2C_MEDIAPIPE_PYTHON", sys.executable)
         try:
-            tail = stream_command(cmd, "b2crig", cwd=str(root), throttle=False)
+            tail = stream_command(cmd, "b2crig", cwd=str(root), throttle=False, env=env)
         except BaseException:
             if not subject.exists():
                 shutil.move(unrigged, subject)
@@ -115,7 +128,8 @@ class RigSubjectStep(Step):
         (debug / "report.json").write_text(json.dumps(report, indent=1))
         S = work / "subject"
         for src, name in ((S / "clips" / "poseset_romh16" / "poses.json", "poseset.json"),
-                          (S / "train" / "contain" / "train.log", "containment_train.log")):
+                          (S / "train" / "contain" / "train.log", "containment_train.log"),
+                          (S / "face" / "sheet.png", "face_sheet.png")):
             if src.is_file():
                 shutil.copy(src, debug / name)
         if params["keep_work"]:
@@ -125,6 +139,9 @@ class RigSubjectStep(Step):
             shutil.rmtree(work, ignore_errors=True)
         clip = subject.parent / f"{params['clip']}.clip.glb"
         rig = report.get("rig", {})
+        if report.get("face", {}).get("error"):
+            logger.warning("rig_subject: the face could not be rigged, the subject is delivered with the body's rig "
+                           "only: %s", report["face"]["error"])
         logger.info("rig_subject: %s (%.1f MB): %s splats (%s unbound), %s cage vertices, layers %s; clip %s; %ss",
                     subject.name, subject.stat().st_size / 1e6, rig.get("splats"), rig.get("unbound"),
                     rig.get("cage_vertices"), ", ".join(rig.get("layers", [])),

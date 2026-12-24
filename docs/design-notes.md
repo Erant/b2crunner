@@ -356,6 +356,16 @@ the splat is split at the finger joints and fine-tuned for about a minute,
 so posed limbs don't throw splats outside the figure. The unrigged file
 stays in `debug/rig/`. Needs the body refit.
 
+**Rig face** (`rig_face`, shown with Rig splat, off by default) — also makes
+the face drivable (b2crig docs/face-rig.md): splats across the closed lips
+are cut, teeth, gums and a mouth lining go in, and lids and eyeballs get
+their own cage layers, without adding splats. It runs after the rig's
+fine-tune: that training never sees an open mouth and wears it down when it
+comes last (40.3 -> 35.4 dB), and both in one training blotched the body.
+The clip opens with speech, a smile, glances and blinks. If no face is found
+on the splat, the run logs a warning and delivers the body's rig alone.
+Test expressions: `debug/rig/face_sheet.png`.
+
 **LOD levels** (always, with the body refit) — `scene.glb` also carries
 two smaller copies of the splat, for subjects seen small: 100k splats for
 up to 960 px of screen height and 50k for up to 480 px (b2cgltf SPEC 4.7,

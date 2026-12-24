@@ -347,7 +347,8 @@ ADD --keep-git-dir=false https://github.com/Erant/b2cviewer.git#${B2CVIEWER_REF}
 # e5ee1cf (2026-12-23): the face rig (tools/face_rig.py, tools/face_drive.py; its docs/face-rig.md). No step
 # calls it yet.
 # a426acb (2026-12-24): rig_subject tidies the splat it rigs (colours no view settled, by tag; armpits; +65 s).
-ARG B2CRIG_REF=a426acbb5fea12017aedb6f090fc9a0fc486c666
+# 74328cc (2026-12-24): rig_subject --face (the "Rig face" setting, off by default; +135 s).
+ARG B2CRIG_REF=74328cc2bebc7ee111922225f64f9561e4af230d
 ADD --keep-git-dir=false https://github.com/Erant/b2crig.git#${B2CRIG_REF} /opt/b2crig
 
 # NOT /workspace/b2c_runner, which is where this used to live. RunPod's

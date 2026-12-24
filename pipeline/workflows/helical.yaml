@@ -535,6 +535,13 @@ settings:
     requires: rig_splat
     help: Take the camera's headlight out of the reference and photo before the first denoise, so the rig can be lit afresh.
 
+  - name: rig_face
+    label: Rig face
+    type: bool
+    default: false
+    requires: rig_splat
+    help: Rig the face too, so the mouth opens (with teeth), the eyes blink and look around (about 2 minutes more).
+
   - name: weak_skeleton
     label: Weak skeleton
     type: bool
@@ -5458,6 +5465,7 @@ steps:
     params:
       capture_dir: ${globals.output_root}/colmap
       debug_dir: ${globals.output_root}/debug/rig
+      face: ${globals.rig_face}
     outputs:
       subject_path: scene.subject_path
       clip_path: scene.clip_path

@@ -556,7 +556,8 @@ class TestWhatAWorkflowDeclares(ApiTestCase):
         ).json()
         plain = [s["name"] for s in body["settings"] if not s["advanced"]]
         self.assertEqual(plain, ["resolution", "framing", "input_layout", "seed",
-                                 "low_vram", "face_detailer", "hair_detailer", "delight"])
+                                 "low_vram", "face_detailer", "hair_detailer", "delight",
+                                 "rig_face"])
         self.assertEqual([o["name"] for o in body["outputs"] if not o["advanced"]
                           and not o["always"]], ["rig_splat"])
         by_name = {s["name"]: s for s in body["settings"]}

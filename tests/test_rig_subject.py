@@ -19,12 +19,14 @@ from tests.helpers import run_step
 import pipeline.steps  # noqa: F401
 
 FAKE = r'''
-import json, sys
+import json, os, sys
 from pathlib import Path
 glb, capture, out = map(Path, sys.argv[1:4])
 work = Path(sys.argv[sys.argv.index("--work") + 1])
 clip = sys.argv[sys.argv.index("--clip") + 1]
-(work / "argv.json").write_text(json.dumps({"glb": str(glb), "capture": str(capture), "input": glb.read_text()}))
+(work / "argv.json").write_text(json.dumps({"glb": str(glb), "capture": str(capture), "input": glb.read_text(),
+                                            "face": "--face" in sys.argv,
+                                            "landmarker": os.environ.get("B2C_FACE_LANDMARKER")}))
 if (capture / "FAIL").exists():
     print("rig_subject: cage_train"); sys.exit(3)
 out.write_text("rigged " + glb.read_text())
@@ -69,6 +71,27 @@ class RigSubjectStepTests(unittest.TestCase):
         out = run_step("rig_subject", {"subject_path": str(self.subject)}, self.params(clip="none"))
         self.assertIsNone(out["clip_path"])
         self.assertEqual(sorted(p.name for p in self.ply.iterdir()), ["scene.glb"])
+
+    def test_rig_face_is_passed_on_with_the_volume_s_landmark_model(self):
+        with mock.patch("pipeline.steps.face_landmarks._ensure_model", return_value=self.tmp / "m.task"):
+            run_step("rig_subject", {"subject_path": str(self.subject)}, self.params(face=True, keep_work=True))
+        argv = json.loads((self.debug / "work" / "argv.json").read_text())
+        self.assertTrue(argv["face"])
+        self.assertEqual(argv["landmarker"], str(self.tmp / "m.task"))
+
+    def test_the_face_is_left_alone_by_default(self):
+        run_step("rig_subject", {"subject_path": str(self.subject)}, self.params(keep_work=True))
+        self.assertFalse(json.loads((self.debug / "work" / "argv.json").read_text())["face"])
+
+    def test_the_rig_face_setting_reaches_the_step(self):
+        from pipeline.cli import resolve_workflow
+        from pipeline.workflow import WorkflowSpec
+        spec = WorkflowSpec.from_yaml(resolve_workflow("helical"))
+        setting = next(p for p in spec.settings if p.name == "rig_face")
+        self.assertIs(setting.default, False)
+        self.assertEqual(setting.requires, "rig_splat")
+        step = next(s for s in spec.steps if s.id == "rig_subject")
+        self.assertEqual(step.params["face"], "${globals.rig_face}")
 
     def test_keep_work(self):
         run_step("rig_subject", {"subject_path": str(self.subject)}, self.params(keep_work=True))
