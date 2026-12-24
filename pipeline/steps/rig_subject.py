@@ -13,7 +13,7 @@ cannot rig (none found on the splat) is a warning, and the body's rig is deliver
 
 Files: `ply/scene.glb` becomes the rigged subject file (its scene 0 still shows the splat as delivered), the clip
 lands beside it as `<clip>.clip.glb`, and the unrigged file moves to `debug/rig/subject_unrigged.glb`, the input to
-re-rig from. A failure puts the unrigged file back before it raises, so the run still delivers it.
+re-rig from. The rigged file is all it takes to animate the subject later (steps/animate_subject.py). A failure puts the unrigged file back before it raises, so the run still delivers it.
 
 Where b2crig is: `b2crig_dir`, else $B2CRIG_DIR, else /opt/b2crig (the image's), else ~/Projects/b2crig. Its python:
 `python`, else $B2CRIG_PYTHON, else the checkout's own .venv when it has one, else this interpreter (the image
@@ -41,10 +41,10 @@ IMAGE_B2CRIG_DIR = "/opt/b2crig"
 ENTRY = Path("tools") / "rig_subject.py"
 
 
-def b2crig_dir(explicit: str = "") -> Path | None:
+def b2crig_dir(explicit: str = "", entry: Path = ENTRY) -> Path | None:
     """The b2crig checkout the step runs, or None when there is none."""
     for cand in (explicit, os.environ.get(B2CRIG_ENV, ""), IMAGE_B2CRIG_DIR, str(Path.home() / "Projects" / "b2crig")):
-        if cand and (Path(cand) / ENTRY).is_file():
+        if cand and (Path(cand) / entry).is_file():
             return Path(cand)
     return None
 
@@ -54,6 +54,17 @@ def b2crig_python(root: Path, explicit: str = "") -> str:
         return explicit or os.environ[B2CRIG_PYTHON_ENV]
     venv = root / ".venv" / "bin" / "python"
     return str(venv) if venv.is_file() else sys.executable
+
+
+def face_env() -> Dict[str, str]:
+    """The environment b2crig's face tools run in: the landmark model from our volume (b2crig's own copy would land in
+    the container's ~/.cache) and an interpreter with MediaPipe, this one."""
+    from . import face_landmarks as FL
+
+    env = dict(os.environ)
+    env["B2C_FACE_LANDMARKER"] = str(FL._ensure_model(FL.LANDMARKER_MODEL_URL, FL._model_path(FL.LANDMARKER_MODEL_NAME)))
+    env.setdefault("B2C_MEDIAPIPE_PYTHON", sys.executable)
+    return env
 
 
 @register_step("rig_subject")
@@ -110,12 +121,8 @@ class RigSubjectStep(Step):
             cmd += ["--distill"]
         env = dict(os.environ)
         if params["face"]:
-            from . import face_landmarks as FL
             cmd += ["--face"]
-            # Ours, on the volume: b2crig's own copy would land in the container's ~/.cache.
-            env["B2C_FACE_LANDMARKER"] = str(FL._ensure_model(FL.LANDMARKER_MODEL_URL,
-                                                              FL._model_path(FL.LANDMARKER_MODEL_NAME)))
-            env.setdefault("B2C_MEDIAPIPE_PYTHON", sys.executable)
+            env = face_env()
         try:
             tail = stream_command(cmd, "b2crig", cwd=str(root), throttle=False, env=env)
         except BaseException:

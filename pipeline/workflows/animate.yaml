@@ -1,0 +1,81 @@
+# A video's motion on an existing rigged subject (the Animate tab).
+#
+# Not a splat run: it starts from a video and a finished run's subject file
+# (`input: video`), so the Run tab and POST /runs do not offer it;
+# `runs.submit_animation` and `cli run animate --param video=... --param
+# subject=...` start it. b2crig owns the motion (BOUNDARY.md there); the steps
+# here only measure the video with models this image already has.
+name: animate
+input: video
+description: >
+  Puts the motion of a video of one person on a rigged subject.
+
+settings:
+  - name: start
+    type: float
+    default: 0.0
+    minimum: 0.0
+    label: Start at (seconds)
+    help: Where in the video to begin.
+  - name: seconds
+    type: float
+    default: 0.0
+    minimum: 0.0
+    label: Length (seconds)
+    help: 0 is to the end; 30 seconds at most.
+  - name: follow_face
+    type: bool
+    default: true
+    label: Follow the face
+    help: Expressions, blinks and gaze too, on a subject with a rigged face.
+
+outputs:
+  - name: clip
+    label: Clip
+    dir: clip
+    always: true
+
+globals:
+  output_root: output/animate
+  video: ""        # the uploaded video
+  subject: ""      # <subject run>/ply/scene.glb
+  clip_name: ""    # empty: the video's file name
+
+steps:
+  - id: read_video
+    step: video_frames
+    params:
+      video: ${globals.video}
+      directory: ${globals.output_root}/video
+      start: ${globals.start}
+      seconds: ${globals.seconds}
+    outputs:
+      video_dir: video.dir
+
+  - id: find_person
+    step: video_person
+    inputs:
+      video_dir: video.dir
+    outputs:
+      video_dir: video.dir
+
+  - id: fit_body
+    step: video_body_fit
+    dispatch: subprocess
+    env: sam3dbody
+    inputs:
+      video_dir: video.dir
+    outputs:
+      video_dir: video.dir
+
+  - id: animate
+    step: animate_subject
+    inputs:
+      video_dir: video.dir
+    params:
+      subject: ${globals.subject}
+      name: ${globals.clip_name}
+      output_dir: ${globals.output_root}/clip
+      face: ${globals.follow_face}
+    outputs:
+      clip_path: clip.path

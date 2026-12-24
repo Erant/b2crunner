@@ -7,6 +7,7 @@ isolated env's worker process — pipeline.worker only ever exercises the one
 step it was told to run, but it still imports this whole package to find it.
 """
 
+from . import animate_subject  # noqa: F401
 from . import anchor_stub  # noqa: F401
 from . import body_refit  # noqa: F401
 from . import body_rig  # noqa: F401
@@ -42,5 +43,6 @@ from . import sam3d_body  # noqa: F401
 from . import sapiens2  # noqa: F401
 from . import seedvr2  # noqa: F401
 from . import splat  # noqa: F401
+from . import video_motion  # noqa: F401
 from . import views  # noqa: F401
 from . import wan22_vace_denoise  # noqa: F401

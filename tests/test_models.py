@@ -255,7 +255,7 @@ class TestTheDinov3SourceTree(unittest.TestCase):
         NOT be listed here: a hub source it does not read would make it
         block on a prefetch it does not need."""
         sources = models.registry()
-        self.assertEqual(sources["dinov3_hub"].steps, ("sam3d_body",))
+        self.assertEqual(sources["dinov3_hub"].steps, ("sam3d_body", "video_body_fit"))
         self.assertIn("fit_head_to_face", sources["sam3dbody"].steps)
         self.assertNotIn("fit_head_to_face", sources["dinov3_hub"].steps)
 

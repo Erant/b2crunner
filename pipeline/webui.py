@@ -105,11 +105,12 @@ import gradio as gr
 import yaml
 
 from . import steps  # noqa: F401  registers every Step; the UI is an entrypoint
+from .animate_ui import animate_tab
 from .gpu_scheduler import GpuScheduler, detect_gpu_count
 from .models import registry
 from .paths import data_dir, output_dir, run_jobs_dir, upload_dir
 from .run_state import PREVIEW_FRAMES, RunState, tail_lines
-from .cli import available_workflows
+from .cli import image_workflows
 from .runs import (
     COLMAP_DIR,
     DEFAULT_SPLAT_FORMAT, IMAGE_SUFFIXES, WORKFLOW_DEFAULT, SubmitError,
@@ -643,7 +644,7 @@ def build_app(envs_path: str, gpu_count: Optional[int] = None, open_warning: str
                     # the per-run overrides are dropped on a change because
                     # they are keyed to the workflow they were drawn for.
                     workflow_in = gr.Dropdown(
-                        [p.stem for p in available_workflows()],
+                        [p.stem for p in image_workflows()],
                         value=default_workflow,
                         label="Pipeline", interactive=True,
                     )
@@ -867,6 +868,9 @@ def build_app(envs_path: str, gpu_count: Optional[int] = None, open_warning: str
                                         with gr.Accordion("Advanced", open=False):
                                             for param in advanced:
                                                 draw(param)
+
+        with gr.Tab("Animate"):
+            wire_animate = animate_tab(scheduler, envs_path, viewer_on, _download_links)
 
         with gr.Tab("Progress"):
             status_out = gr.Markdown(_format_status(RunState()))
@@ -1111,6 +1115,7 @@ def build_app(envs_path: str, gpu_count: Optional[int] = None, open_warning: str
             on_load, inputs=[run_picker, memo, preview_step_in, results_debug_in, results_format_in, results_colmap_in],
             outputs=[run_picker, *view_outputs], show_progress="hidden",
         )
+        wire_animate(timer, app, run_picker, _run_choices)
         # `.change`, not `.input`: a run submitted below selects itself
         # programmatically, and that has to repaint too.
         run_picker.change(

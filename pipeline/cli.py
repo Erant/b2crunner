@@ -70,6 +70,11 @@ def available_workflows() -> List[Path]:
     return sorted(WORKFLOW_DIR.glob("*.yaml"))
 
 
+def image_workflows() -> List[Path]:
+    """The ones that make a splat from an upload: what the Run tab and `POST /runs` offer."""
+    return [p for p in available_workflows() if WorkflowSpec.from_yaml(p).input == "image"]
+
+
 def parse_param_overrides(
     pairs: Optional[List[str]],
 ) -> tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
@@ -181,6 +186,9 @@ def run_workflow(args: argparse.Namespace) -> int:
     log_path = setup_logging(verbose=not args.quiet, log_file=args.log_file, run_name=run_name)
     out = Path(args.out) if args.out else output_dir() / run_name
 
+    if spec.input == "image" and not (args.dataset or args.reference_image):
+        raise SystemExit(f"workflow '{spec.name}' needs --reference-image or --dataset")
+
     writer = _StatusWriter(
         RunState(
             name=run_name, workflow=spec.name, status="running", started=time.time(),
@@ -267,7 +275,9 @@ def _run_workflow(
                 return 1
             logger.info("all required models present")
 
-    if args.reference_image:
+    if spec.input == "video":
+        dataset = None
+    elif args.reference_image:
         dataset = Dataset.from_reference_image(args.reference_image, prompt=args.prompt)
         logger.info(
             "starting from a reference image: %s (%dx%d)",
@@ -305,7 +315,7 @@ def _run_workflow(
     runner = WorkflowRunner(spec, envs=envs, on_event=writer)
 
     try:
-        ctx = runner.run({"dataset": dataset}, keep=("dataset",))
+        ctx = runner.run({} if dataset is None else {"dataset": dataset}, keep=("dataset",))
     except Exception as exc:
         logger.exception("run '%s' failed", run_name)
         if log_path:
@@ -314,6 +324,9 @@ def _run_workflow(
                       error=traceback.format_exc())
         return 1
 
+    if dataset is None:
+        writer.finish("done", message="complete")
+        return 0
     final: Dataset = ctx.get("dataset")
     saved = final.to_disk(out)
     logger.info("saved final dataset to %s (%d frames)", saved, len(final.images))
@@ -491,7 +504,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     run_p = sub.add_parser("run", help="Run a workflow")
     run_p.add_argument("workflow", help="Workflow YAML path, or a name from pipeline/workflows/")
-    source = run_p.add_mutually_exclusive_group(required=True)
+    source = run_p.add_mutually_exclusive_group()
     source.add_argument("--dataset", help="An existing on-disk b2c dataset directory")
     source.add_argument(
         "--reference-image",

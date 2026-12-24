@@ -268,7 +268,8 @@ print('body2colmap eye_style default:', f.DEFAULT_EYE_STYLE)"
 # 12cd0bb (2026-10-30): the multi-level web writer (web.subject_lods, web.subject level=, strip_lods).
 # 24243d9 (2026-10-30): subject_lods takes splat-transform's level files in any order.
 # 72a6a9c (2026-12-24): web binding version 2, for a rigged face's larger cage; the face layers in SPEC.
-ARG B2CGLTF_REF=72a6a9cd3ab621b9937f4fcd67ecc47239b4adf5
+# 0fdfd15 (2026-12-24): SPEC 1.2, the face rig and hair settings in the subject file.
+ARG B2CGLTF_REF=0fdfd15ec12a019ceaa5e98ce34865769b6e2486
 RUN /opt/venv_base/bin/pip install --no-deps \
         "b2cgltf @ git+https://github.com/Erant/b2cgltf.git@${B2CGLTF_REF}" \
     && /opt/venv_base/bin/python -c "import b2cgltf.b2crunner.subject"
@@ -332,7 +333,8 @@ RUN b2ctrain --help > /dev/null && brush-splat-render --help > /dev/null
 # page reads b2cgltf's files, so the two move together.
 # eb6b1d8 (2026-10-30): streamed `<name>.lods/` subjects, Detail auto by maxScreenHeightPx.
 # 09ec476 (2026-12-24): reads b2cgltf's web binding version 2.
-ARG B2CVIEWER_REF=09ec476e75292559eaccd0f85cdfed54f38c7b83
+# 108ab5f (2026-12-24): ?panel=0, for the Animate tab's preview.
+ARG B2CVIEWER_REF=108ab5fbe12aad5f8d457296b10b53c53ee424d8
 ADD --keep-git-dir=false https://github.com/Erant/b2cviewer.git#${B2CVIEWER_REF} /opt/b2cviewer
 
 # b2crig (Erant/b2crig): the rig behind the "Rig splat" output
@@ -350,7 +352,8 @@ ADD --keep-git-dir=false https://github.com/Erant/b2cviewer.git#${B2CVIEWER_REF}
 # calls it yet.
 # a426acb (2026-12-24): rig_subject tidies the splat it rigs (colours no view settled, by tag; armpits; +65 s).
 # 74328cc (2026-12-24): rig_subject --face (the "Rig face" setting, off by default; +135 s).
-ARG B2CRIG_REF=74328cc2bebc7ee111922225f64f9561e4af230d
+# 6187f89 (2026-12-24): tools/animate_subject.py (the Animate tab); a rigged face is stored in the .glb.
+ARG B2CRIG_REF=6187f8943981bd07001969cd38b650c7a611c650
 ADD --keep-git-dir=false https://github.com/Erant/b2crig.git#${B2CRIG_REF} /opt/b2crig
 
 # NOT /workspace/b2c_runner, which is where this used to live. RunPod's

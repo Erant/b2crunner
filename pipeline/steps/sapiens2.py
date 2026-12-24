@@ -395,6 +395,16 @@ class Sapiens2SegStep(Step):
         with torch.inference_mode(), tf32():
             return self._model(**processed)
 
+    def label_map(self, image_bgr: np.ndarray) -> np.ndarray:
+        """One frame's HxW uint8 class map, the model already loaded."""
+        image_bgr = np.asarray(image_bgr)
+        result = self._processor.post_process_semantic_segmentation(
+            self._forward(image_bgr), target_sizes=[image_bgr.shape[:2]]
+        )[0]
+        # A tensor, or (with scores requested) a record carrying one.
+        seg = getattr(result, "segmentation", result)
+        return np.asarray(seg.cpu().numpy()).astype(np.uint8)
+
     def run(self, inputs: Dict[str, Any], params: Dict[str, Any]) -> Dict[str, Any]:
         # An optional single image read as None (the sheet's back panel on a
         # single-photo run): no image, no classes, no model loaded.
@@ -404,17 +414,7 @@ class Sapiens2SegStep(Step):
         self._ready(params)
 
         if "images" in inputs:
-            labels = []
-            for image in inputs["images"]:
-                image_bgr = np.asarray(image)
-                height, width = image_bgr.shape[:2]
-                outputs = self._forward(image_bgr)
-                result = self._processor.post_process_semantic_segmentation(
-                    outputs, target_sizes=[(height, width)]
-                )[0]
-                # A tensor, or (with scores requested) a record carrying one.
-                seg = getattr(result, "segmentation", result)
-                labels.append(np.asarray(seg.cpu().numpy()).astype(np.uint8))
+            labels = [self.label_map(image) for image in inputs["images"]]
             logger.info("sapiens2_seg: %d frame(s) labelled (%s)", len(labels), params["dtype"])
             return {"labels": labels}
 

@@ -266,6 +266,11 @@ def _run(job: RunJob, status_path: Path) -> int:
             writer.message("")
             logger.info("all required models present")
 
+        if spec.input == "video":
+            WorkflowRunner(spec, envs=load_envs(job.envs_path), on_event=writer).run({}, keep=())
+            writer.finish("done", message="complete")
+            return 0
+
         if job.reference_image:
             dataset = Dataset.from_reference_image(job.reference_image, prompt=job.prompt or None)
             logger.info(

@@ -390,10 +390,10 @@ def build_router(
 
     @router.get("/workflows")
     def list_workflows() -> Dict[str, Any]:
-        from .cli import available_workflows
+        from .cli import image_workflows
 
         return {
-            "workflows": [p.stem for p in available_workflows()],
+            "workflows": [p.stem for p in image_workflows()],
             "default": WORKFLOW_DEFAULT,
         }
 

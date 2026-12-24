@@ -258,15 +258,11 @@ def _fetch_moge() -> str:
 
 
 def _probe_moge() -> bool:
-    from huggingface_hub import hf_hub_download
+    """Asks the step's own lookup, which also accepts a copy cached under
+    the repo's old name."""
+    from .steps.sam3d_body import DEFAULT_FOV_CHECKPOINT_REPO, cached_model_pt
 
-    from .steps.sam3d_body import DEFAULT_FOV_CHECKPOINT_REPO
-
-    try:
-        hf_hub_download(DEFAULT_FOV_CHECKPOINT_REPO, "model.pt", local_files_only=True)
-        return True
-    except Exception:
-        return False
+    return cached_model_pt(DEFAULT_FOV_CHECKPOINT_REPO) != DEFAULT_FOV_CHECKPOINT_REPO
 
 
 #: torch.hub's name for the dinov3 checkout, under `$TORCH_HOME/hub`.
@@ -514,7 +510,7 @@ def _registry() -> List[ModelSource]:
             # branch needs it — `pointmap_splat` takes RMBG's matte, and
             # nothing else in the pipeline segments body parts.
             "sapiens2_seg", f"{SAPIENS_SEG} (body-part segmentation)",
-            ("sapiens2_seg",), seg_fetch, seg_probe, approx_gb=6.5,
+            ("sapiens2_seg", "video_person"), seg_fetch, seg_probe, approx_gb=6.5,
         ),
         ModelSource(
             # fit_head_to_face needs the same checkpoint: it replays the MHR
@@ -523,7 +519,7 @@ def _registry() -> List[ModelSource]:
             # 2.8 GB download. It does NOT need moge2 — the focal length
             # comes from the fit it is handed, not from a fresh FOV estimate.
             "sam3dbody", f"{SAM3D} (body reconstruction)",
-            ("sam3d_body", "fit_head_to_face"),
+            ("sam3d_body", "fit_head_to_face", "video_body_fit"),
             sam3d_fetch, sam3d_probe, approx_gb=2.8, gated=True,
         ),
         ModelSource(
@@ -531,7 +527,7 @@ def _registry() -> List[ModelSource]:
             # that step now blocks on this too — a single model.pt, ~1.3 GB
             # for the ViT-L variant (approximate; not yet measured on a pod).
             "moge2", f"{MOGE} (sam3d_body FOV / focal-length estimation)",
-            ("sam3d_body",), _fetch_moge, _probe_moge, approx_gb=1.3,
+            ("sam3d_body", "video_body_fit"), _fetch_moge, _probe_moge, approx_gb=1.3,
         ),
         ModelSource(
             # The dinov3 backbone SOURCE, not weights: 20 MB of Python that
@@ -543,7 +539,7 @@ def _registry() -> List[ModelSource]:
             # pod from racing torch.hub into a half-extracted tree — see
             # `_fetch_dinov3_hub`.
             "dinov3_hub", f"{DINOV3_HUB_REPO} (sam3d_body backbone source)",
-            ("sam3d_body",),
+            ("sam3d_body", "video_body_fit"),
             _fetch_dinov3_hub, _probe_dinov3_hub, approx_gb=0.02,
         ),
         ModelSource(

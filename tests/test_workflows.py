@@ -185,6 +185,11 @@ def _workflows():
     return sorted(WORKFLOW_DIR.glob("*.yaml"))
 
 
+def _splat_workflows():
+    """The pipelines that make a splat; animate.yaml moves a finished one."""
+    return [p for p in _workflows() if WorkflowSpec.from_yaml(str(p)).input == "image"]
+
+
 #: The steps that rasterise the splat along a path. `render_subject` was a
 #: second one from 2026-09-17 to 2026-09-20 (render_splat with the removed
 #: mesh path's mesh as an alternative source); it is a `render_splat` step
@@ -1521,7 +1526,7 @@ class TestWorkflowFiles(unittest.TestCase):
         expected = {"helical.yaml": 7}
         drawn = {"denoise_pass1", "reoutline_denoise"}
         close_ups = {"fd_face1_denoise", "fd_hair_denoise"}
-        workflows = _workflows()
+        workflows = _splat_workflows()
         seen = 0
         for path in workflows:
             spec = WorkflowSpec.from_yaml(str(path))
@@ -1548,7 +1553,7 @@ class TestWorkflowFiles(unittest.TestCase):
         expects; a prologue that changed shape is the edit somebody should
         look at. Every shipped file is pinned, and every pinned file
         ships."""
-        names = {p.stem for p in _workflows()}
+        names = {p.stem for p in _splat_workflows()}
         self.assertEqual(names, set(BOOTSTRAPS))
         for name, prologue in BOOTSTRAPS.items():
             spec = WorkflowSpec.from_yaml(str(WORKFLOW_DIR / f"{name}.yaml"))
@@ -2644,7 +2649,7 @@ class TestDeclaredSettings(unittest.TestCase):
         return path
 
     def test_every_shipped_workflow_declares_its_form(self):
-        for path in _workflows():
+        for path in _splat_workflows():
             spec = WorkflowSpec.from_yaml(str(path))
             with self.subTest(workflow=path.name):
                 self.assertTrue(spec.settings, "no settings: block")
@@ -2657,7 +2662,7 @@ class TestDeclaredSettings(unittest.TestCase):
     def test_resolution_and_framing_are_pipeline_settings(self):
         """The two knobs the pipeline exists to let somebody turn. Both were
         bare globals the UI had to carry a hardcoded choice list for."""
-        for path in _workflows():
+        for path in _splat_workflows():
             spec = WorkflowSpec.from_yaml(str(path))
             by_name = {p.name: p for p in spec.settings}
             with self.subTest(workflow=path.name):
@@ -2676,7 +2681,7 @@ class TestDeclaredSettings(unittest.TestCase):
         from pipeline.registry import get_step_class
 
         render_choices = get_step_class("render").declared_params()["framing"].choices
-        for path in _workflows():
+        for path in _splat_workflows():
             spec = WorkflowSpec.from_yaml(str(path))
             framing = next(p for p in spec.settings if p.name == "framing")
             with self.subTest(workflow=path.name):
@@ -2884,7 +2889,7 @@ class TestDeclaredSettings(unittest.TestCase):
         re-outline denoise draws the same seed as pass 1, so the silhouette
         it cuts is of the sample pass 1 would have drawn at 480p."""
         stochastic = {"wan22_vace_denoise", "seedvr2"}
-        for path in _workflows():
+        for path in _splat_workflows():
             spec = WorkflowSpec.from_yaml(str(path))
             readers = [step.id for step in spec.steps
                        if step.params.get("seed") == "${globals.seed}"]

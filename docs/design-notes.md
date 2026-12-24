@@ -366,6 +366,18 @@ The clip opens with speech, a smile, glances and blinks. If no face is found
 on the splat, the run logs a warning and delivers the body's rig alone.
 Test expressions: `debug/rig/face_sheet.png`.
 
+**Animate tab** (`pipeline/workflows/animate.yaml`) — puts the motion of a
+video on a rigged subject from an earlier run. The steps in
+`steps/video_motion.py` measure the video (frames, the person's box from
+Sapiens2, the lens from MoGe-2, SAM-3D-Body on every frame);
+`steps/animate_subject.py` hands that to b2crig, which owns the motion
+(b2crig docs/video-motion.md). The clip lands beside the subject in its
+run's `ply/`, where the viewer lists it, and is linked into the animation
+run's own `clip/`. The subject file is all it needs of the earlier run: the
+face rig is in it too (b2cgltf SPEC 5.4, 5.5; 0.3 MB). A run whose face was
+rigged before the file kept that has to be rigged again. One person, a still camera, at most 30
+seconds at up to 30 fps: about 4 minutes for a 15-second video on a 4070 Ti.
+
 **LOD levels** (always, with the body refit) — `scene.glb` also carries
 two smaller copies of the splat, for subjects seen small: 100k splats for
 up to 960 px of screen height and 50k for up to 480 px (b2cgltf SPEC 4.7,

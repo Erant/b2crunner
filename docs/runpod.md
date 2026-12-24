@@ -472,7 +472,7 @@ downloading; `--no-wait-for-models` does it for a single CLI run.
 |---|---|---|---|
 | `rmbg` | `briaai/RMBG-2.0` **(gated)** | `from_pretrained` | `$HF_HOME` = `/data/hf_cache` |
 | `sapiens2_lite` | `facebook/sapiens2-normal-1b` | `from_pretrained` | `$HF_HOME` |
-| `sam3d_body` | `facebook/sam-3d-body-dinov3` **(gated)** + `Ruicheng/moge-2-vitl-normal` (FOV) | `snapshot_download` / `from_pretrained` | `$HF_HOME` |
+| `sam3d_body` | `facebook/sam-3d-body-dinov3` **(gated)** + `microsoft/moge-2-vitl-normal` (FOV) | `snapshot_download` / `from_pretrained` | `$HF_HOME` |
 | `sam3d_body`, `fit_head_to_face` | `facebookresearch/dinov3` SOURCE (~20 MB) — the backbone is a `torch.hub.load` of GitHub, not a checkpoint | `torch.hub` | `$TORCH_HOME/hub` = `/data/caches/torch/hub` |
 | `face_pointmap_splat`, `pointmap_elevation_views` | `facebook/sapiens2-pointmap-1b` | `from_pretrained` | `$HF_HOME` |
 | `sapiens2_seg` | `facebook/sapiens2-seg-1b` | `from_pretrained` | `$HF_HOME` |

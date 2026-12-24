@@ -642,6 +642,8 @@ def submit_runs(
     step_overrides = {k: dict(v) for k, v in (step_overrides or {}).items()}
 
     workflow_path = resolve_workflow(workflow)
+    if WorkflowSpec.from_yaml(workflow_path).input != "image":
+        raise SubmitError(f"The {workflow_path.stem} workflow does not start from an image.")
     fanned_out = len(plan) > 1
     jobs: List[RunJob] = []
     for planned in plan:
@@ -721,6 +723,53 @@ def submit_runs(
         "queued %d run(s) of %s: %s", len(names), jobs[0].workflow_name, ", ".join(names)
     )
     return names
+
+
+ANIMATE_WORKFLOW = "animate"
+VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
+
+
+def submit_animation(
+    scheduler: GpuScheduler, video: str, subject_run: str, settings: Optional[Dict[str, Any]] = None,
+    envs_path: str = "",
+) -> str:
+    """Queue `video`'s motion for the rigged subject of `subject_run`; the run's name.
+
+    `video` is copied onto the volume first. `settings`: animate.yaml's."""
+    from .cli import resolve_workflow
+    from .steps.video_motion import probe
+    from .subjects import rigged_subjects
+
+    if Path(video).suffix.lower() not in VIDEO_SUFFIXES:
+        raise SubmitError(f"Not a video file: {Path(video).name}.")
+    state = find_run(scheduler, subject_run) if subject_run else None
+    subject = next(iter(rigged_subjects([state])), None) if state else None
+    if subject is None:
+        raise SubmitError("Pick a rigged subject first.")
+    if subject.problem:
+        raise SubmitError(f"{subject.run} cannot be animated: {subject.problem}.")
+    workflow_path = resolve_workflow(ANIMATE_WORKFLOW)
+    spec = WorkflowSpec.from_yaml(workflow_path)
+    overrides = dict(settings or {})
+    try:
+        _refuse_unknown_overrides(spec, overrides, {})
+        apply_ui_overrides(spec, overrides, {})
+        spec.validate()
+        length = probe(Path(video))["seconds"]
+    except ValueError as exc:
+        raise SubmitError(str(exc)) from None
+    if length and float(overrides.get("start") or 0) >= length:
+        raise SubmitError(f"The video is {length:.1f} seconds long; the start is past its end.")
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(video).stem).strip("-.")[:40] or "video"
+    run_name = timestamped_run_name(f"{spec.name}-{stem}")
+    scheduler.submit(RunJob(
+        run_name=run_name, workflow_name=spec.name, workflow_path=str(workflow_path),
+        output_dir=str(output_dir() / run_name), envs_path=envs_path,
+        global_overrides={**overrides, "video": str(save_upload(video, "video")), "subject": str(subject.path),
+                          "clip_name": stem},
+    ))
+    logger.info("queued %s: %s on %s", run_name, Path(video).name, subject.run)
+    return run_name
 
 
 # --------------------------------------------------------------------------

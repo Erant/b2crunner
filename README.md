@@ -58,7 +58,7 @@ an `HF_TOKEN` whose account has accepted the model's licence.
 | `facebook/sapiens2-normal-1b` | normal maps | 6.2 GB |
 | SeedVR2 3B fp8 DiT + VAE | upscale | 6.0 GB |
 | `facebook/sam-3d-body-dinov3` (gated) | body reconstruction | 2.8 GB |
-| `Ruicheng/moge-2-vitl-normal` | focal-length estimate | 1.3 GB |
+| `microsoft/moge-2-vitl-normal` | focal-length estimate | 1.3 GB |
 | `briaai/RMBG-2.0` (gated) | background removal | 0.9 GB |
 | COLMAP ALIKED-N32 + LightGlue ONNX | camera refinement | 70 MB |
 | `facebookresearch/dinov3` (torch.hub source) | SAM 3D Body backbone code | 20 MB |
@@ -68,6 +68,7 @@ an `HF_TOKEN` whose account has accepted the model's licence.
 
 - [docs/runpod.md](docs/runpod.md) — deploying on a pod, API usage
 - [docs/docker.md](docs/docker.md) — the image
+- [docs/model-licences.md](docs/model-licences.md) — licence of every model, and what could replace the restrictive ones
 - [pipeline/README.md](pipeline/README.md) — design and module map
 
 ## Tests

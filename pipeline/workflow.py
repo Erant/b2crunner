@@ -384,6 +384,12 @@ class WorkflowSpec:
     name: str
     description: str = ""
 
+    # What a run starts from: "image" (a reference sheet or photo, or a
+    # dataset on disk, as `dataset`) or "video" (a video and a finished run's
+    # subject, both named by globals: animate.yaml). Only the first kind is a
+    # Run-tab pipeline.
+    input: str = "image"
+
     # What a person sees and sets, declared by the workflow itself.
     # `settings` are knobs, `outputs` are deliverables; both are ordered,
     # because the order is the order the form draws them in.
@@ -443,6 +449,7 @@ class WorkflowSpec:
         return cls(
             name=data["name"],
             description=data.get("description", ""),
+            input=data.get("input", "image"),
             settings=settings,
             outputs=outputs,
             profiles=profiles,

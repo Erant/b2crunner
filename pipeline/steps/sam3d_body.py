@@ -46,7 +46,7 @@ camera intrinsics as `focal = sqrt(h**2 + w**2)`, principal point at the
 image centre (see `sam_3d_body/data/utils/prepare_batch.py`): a guess from
 the image dimensions alone, not the real lens, and the `focal_length` this
 step returns is then just that guess round-tripped through the model. This
-module now defaults to MoGe-2 (`Ruicheng/moge-2-vitl-normal`, via
+module now defaults to MoGe-2 (`microsoft/moge-2-vitl-normal`, via
 `_MoGeFOVEstimator` below — a re-implementation of upstream's
 `tools/build_fov_estimator.py`, inlined because detectron2 in the same
 venv ships a top-level `tools` package that shadows that repo's), which
@@ -73,7 +73,29 @@ DEFAULT_CHECKPOINT_REPO = "facebook/sam-3d-body-dinov3"
 #: unset. `MoGeModel.from_pretrained(<this>)` `hf_hub_download`s a single
 #: `model.pt` from it (see pipeline/models.py's `_fetch_moge`). ViT-L
 #: "normal" variant, matching upstream's default.
-DEFAULT_FOV_CHECKPOINT_REPO = "Ruicheng/moge-2-vitl-normal"
+DEFAULT_FOV_CHECKPOINT_REPO = "microsoft/moge-2-vitl-normal"
+#: Where the byte-identical file lived until 2026-12-11. Nothing can be
+#: downloaded from here any more, but a cache filled before then holds it
+#: under this name.
+OLD_FOV_CHECKPOINT_REPO = "Ruicheng/moge-2-vitl-normal"
+
+
+def cached_model_pt(checkpoint: str) -> str:
+    """The `model.pt` of `checkpoint` in the Hugging Face cache, or `checkpoint` itself when it is not there.
+
+    The default checkpoint is also looked for under its old name, so a cache from before the move still serves it,
+    a read-only weights mount included."""
+    from huggingface_hub import hf_hub_download
+
+    repos = [checkpoint]
+    if checkpoint == DEFAULT_FOV_CHECKPOINT_REPO:
+        repos.append(OLD_FOV_CHECKPOINT_REPO)
+    for repo in repos:
+        try:
+            return hf_hub_download(repo, "model.pt", local_files_only=True)
+        except Exception:  # not cached, or a local path: from_pretrained knows what to do or say
+            continue
+    return checkpoint
 
 
 class _MoGeFOVEstimator:
@@ -101,7 +123,7 @@ class _MoGeFOVEstimator:
                 "focal = sqrt(h**2 + w**2)."
             ) from exc
         self._device = device
-        self._model = MoGeModel.from_pretrained(checkpoint).to(device).eval()
+        self._model = MoGeModel.from_pretrained(cached_model_pt(checkpoint)).to(device).eval()
 
     def get_cam_intrinsics(self, image: np.ndarray):
         """RGB HxWx3 uint8 -> (1, 3, 3) intrinsics tensor, like run_moge."""
