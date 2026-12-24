@@ -345,8 +345,9 @@ ADD --keep-git-dir=false https://github.com/Erant/b2cviewer.git#${B2CVIEWER_REF}
 # ff041c4 (2026-11-01): rig_subject stage 0 refits the canonical finger slots to the
 # splat (--no-hands skips it); validated on all 9 palms-* subjects.
 # e5ee1cf (2026-12-23): the face rig (tools/face_rig.py, tools/face_drive.py; its docs/face-rig.md). No step
-# calls it yet; rig_subject is unchanged.
-ARG B2CRIG_REF=e5ee1cfeb587f52193df6fa6b80d2a6ef1e964c6
+# calls it yet.
+# a426acb (2026-12-24): rig_subject tidies the splat it rigs (colours no view settled, by tag; armpits; +65 s).
+ARG B2CRIG_REF=a426acbb5fea12017aedb6f090fc9a0fc486c666
 ADD --keep-git-dir=false https://github.com/Erant/b2crig.git#${B2CRIG_REF} /opt/b2crig
 
 # NOT /workspace/b2c_runner, which is where this used to live. RunPod's
